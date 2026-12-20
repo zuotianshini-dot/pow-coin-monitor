@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PoW 新币监控雷达 - 头矿发现终端</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">⛏️</span>
+        <div>
+          <h1>PoW 新币监控雷达</h1>
+          <p class="subtitle">矿池上新 · 低区块头矿 · Bitcointalk ANN · GitHub 开源仓</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="poll-pill" id="pollPill">
+          <span class="dot" id="pollDot"></span>
+          <span id="pollText">初始化中...</span>
+        </div>
+        <button class="btn btn-primary" id="btnRefresh" title="立即向所有数据源发起抓取">
+          <span id="refreshSpinner" class="spinner hidden"></span>
+          立即扫描
+        </button>
+        <a class="btn btn-secondary" href="/api/export.csv" title="导出矿池币种列表 CSV">导出 CSV</a>
+        <button class="btn btn-icon" id="btnSound" title="切换新币提示音">🔔</button>
+        <button class="btn btn-secondary" id="btnSettings">⚙️ 设置</button>
+      </div>
+    </header>
+
+    <!-- KPI Summary -->
+    <section class="kpi-grid">
+      <div class="kpi-card accent-new">
+        <div class="kpi-label">24h 新发现</div>
+        <div class="kpi-value" id="kpiNew">0</div>
+        <div class="kpi-sub">跨源新增 PoW 线索</div>
+      </div>
+      <div class="kpi-card accent-early">
+        <div class="kpi-label">早期头矿币</div>
+        <div class="kpi-value" id="kpiEarly">0</div>
+        <div class="kpi-sub" id="kpiEarlySub">区块高度 ≤ 50,000</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">矿池追踪币种</div>
+        <div class="kpi-value" id="kpiPool">0</div>
+        <div class="kpi-sub">RPlant / Zpool / WTM</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Bitcointalk PoW 帖</div>
+        <div class="kpi-value" id="kpiAnn">0</div>
+        <div class="kpi-sub" id="kpiAnnSub">共 0 条新帖</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">GitHub PoW 新仓</div>
+        <div class="kpi-value" id="kpiGh">0</div>
+        <div class="kpi-sub">近30天创建</div>
+      </div>
+    </section>
+
+    <!-- Source Status Strip -->
+    <section class="source-strip" id="sourceStrip"></section>
+
+    <!-- Filter Bar -->
+    <section class="toolbar">
+      <div class="tabs" id="navTabs">
+        <button class="tab active" data-tab="overview">🔥 综合雷达</button>
+        <button class="tab" data-tab="pool">⛏️ 矿池币种</button>
+        <button class="tab" data-tab="ann">📢 创世帖 (ANN)</button>
+        <button class="tab" data-tab="github">💻 GitHub 新仓</button>
+        <button class="tab" data-tab="alerts">
+          🚨 告警记录 <span class="badge-count hidden" id="alertBadge">0</span>
+        </button>
+      </div>
+
+      <div class="filters">
+        <input type="search" id="searchInput" class="input-search" placeholder="搜索币名 / 代码 / 算法 / 关键词..." />
+        <select id="hwFilter" class="select-ctrl">
+          <option value="ALL">全部硬件</option>
+          <option value="CPU">CPU 算法</option>
+          <option value="GPU">GPU 显卡</option>
+          <option value="ASIC">ASIC 矿机</option>
+          <option value="Other">其他 / 未知</option>
+        </select>
+        <select id="sourceFilter" class="select-ctrl">
+          <option value="ALL">全部矿池源</option>
+          <option value="rplant">RPlant</option>
+          <option value="zpool">Zpool</option>
+          <option value="whattomine">WhatToMine</option>
+        </select>
+        <label class="toggle-chip">
+          <input type="checkbox" id="chkEarlyOnly" />
+          <span>仅早期头矿</span>
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" id="chkNewOnly" />
+          <span>仅24h新发现</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Main Views -->
+    <main class="content">
+      <!-- Overview Tab -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="overview-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>🔥 极早期头矿与矿池新币</h2>
+              <button class="link-btn" data-goto="pool">查看全部 →</button>
+            </div>
+            <div class="table-wrap" id="overviewPoolTable"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2>📢 Bitcointalk 最新 PoW 创世帖</h2>
+              <button class="link-btn" data-goto="ann">查看全部 →</button>
+            </div>
+            <div class="card-list" id="overviewAnnList"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2>💻 GitHub 最新 PoW 代码仓库</h2>
+              <button class="link-btn" data-goto="github">查看全部 →</button>
+            </div>
+            <div class="card-list" id="overviewGhList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pool Coins Tab -->
+      <section id="tab-pool" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>⛏️ 矿池 PoW 币种实时监控</h2>
+            <span class="muted" id="poolCountText">0 个币种</span>
+          </div>
+          <div class="table-wrap" id="fullPoolTable"></div>
+        </div>
+      </section>
+
+      <!-- Bitcointalk ANN Tab -->
+      <section id="tab-ann" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>📢 Bitcointalk Altcoin Announcements 最新发帖</h2>
+            <label class="toggle-chip">
+              <input type="checkbox" id="chkPowOnly" checked />
+              <span>仅显示 PoW 相关</span>
+            </label>
+          </div>
+          <div class="table-wrap" id="fullAnnTable"></div>
+        </div>
+      </section>
+
+      <!-- GitHub Tab -->
+      <section id="tab-github" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>💻 GitHub 最近 30 天新建 PoW 仓库</h2>
+            <span class="muted" id="ghCountText">0 个仓库</span>
+          </div>
+          <div class="table-wrap" id="fullGhTable"></div>
+        </div>
+      </section>
+
+      <!-- Alerts Tab -->
+      <section id="tab-alerts" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>🚨 新币发现与关注词告警日志</h2>
+            <div class="btn-group">
+              <button class="btn btn-secondary btn-sm" id="btnAckAlerts">全部标记已读</button>
+              <button class="btn btn-danger btn-sm" id="btnClearAlerts">清空日志</button>
+            </div>
+          </div>
+          <div class="alert-list" id="alertsList"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>⚙️ 监控参数设置</h3>
+        <button class="btn-close" id="btnCloseModal">✕</button>
+      </div>
+      <form id="settingsForm" class="modal-body">
+        <div class="form-row">
+          <label for="setInterval">自动扫描周期</label>
+          <select id="setInterval">
+            <option value="60">每 60 秒</option>
+            <option value="120">每 2 分钟 (推荐)</option>
+            <option value="300">每 5 分钟</option>
+            <option value="600">每 10 分钟</option>
+            <option value="0">仅手动扫描</option>
+          </select>
+        </div>
+
+        <div class="form-row">
+          <label for="setEarlyHeight">早期头矿高度阈值 (区块高度 ≤ 此值标为头矿)</label>
+          <input type="number" id="setEarlyHeight" min="100" step="1000" value="50000" />
+        </div>
+
+        <div class="form-row">
+          <label for="setKeywords">关注关键词 (英文逗号分隔，匹配则高亮 ⭐ 并触发提醒)</label>
+          <input type="text" id="setKeywords" placeholder="RandomX,KawPow,Yespower,CPU,GPU,ZK" />
+        </div>
+
+        <div class="form-row">
+          <label>启用的数据源</label>
+          <div class="checkbox-grid" id="setSources">
+            <label><input type="checkbox" value="rplant" /> RPlant 矿池</label>
+            <label><input type="checkbox" value="zpool" /> Zpool 矿池</label>
+            <label><input type="checkbox" value="whattomine" /> WhatToMine</label>
+            <label><input type="checkbox" value="bitcointalk" /> Bitcointalk ANN</label>
+            <label><input type="checkbox" value="github" /> GitHub 新仓库</label>
+          </div>
+        </div>
+
+        <div class="form-row inline-checks">
+          <label><input type="checkbox" id="setSound" /> 新发现播放提示音</label>
+          <label><input type="checkbox" id="setDesktopNotify" /> 启用浏览器桌面弹窗通知</label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btnCancelSettings">取消</button>
+          <button type="submit" class="btn btn-primary">保存设置</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
